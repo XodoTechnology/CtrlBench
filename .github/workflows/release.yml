@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  TARGET: x86_64-pc-windows-gnu
+
+jobs:
+  windows:
+    name: Windows x86_64
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MinGW-w64
+        run: choco install mingw -y --no-progress
+
+      - name: Locate MinGW and add to PATH
+        shell: pwsh
+        run: |
+          $gcc = Get-ChildItem "C:\ProgramData\chocolatey\lib\mingw" -Recurse -Filter "x86_64-w64-mingw32-gcc.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $gcc) { throw "mingw gcc not found after choco install" }
+          $bin = $gcc.DirectoryName
+          Add-Content $env:GITHUB_PATH $bin
+          $env:PATH = "$bin;$env:PATH"
+          Write-Host "MinGW bin: $bin"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ${{ env.TARGET }}
+
+      - name: Build release
+        run: cargo build --release --locked --target ${{ env.TARGET }}
+
+      - name: Strip symbols
+        shell: pwsh
+        run: |
+          $exe = "target/${{ env.TARGET }}/release/ctrlbench.exe"
+          $strip = Get-ChildItem "C:\ProgramData\chocolatey\lib\mingw" -Recurse -Filter "strip.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($strip) { & $strip.FullName $exe; Write-Host "stripped with $($strip.FullName)" } else { Write-Host "strip.exe not found, skipping" }
+
+      - name: Stage release asset
+        shell: pwsh
+        run: |
+          $exe = "target/${{ env.TARGET }}/release/ctrlbench.exe"
+          Copy-Item $exe "ctrlbench-windows-x86_64.exe"
+          Get-Item "ctrlbench-windows-x86_64.exe" | Select-Object Name, Length
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctrlbench-windows-x86_64
+          path: ctrlbench-windows-x86_64.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ctrlbench-windows-x86_64.exe
+          generate_release_notes: true
