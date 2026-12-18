@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 env:
-  TARGET: x86_64-pc-windows-gnu
+  TARGET: x86_64-pc-windows-msvc
 
 jobs:
   windows:
@@ -21,23 +21,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install MinGW-w64
-        run: choco install mingw -y --no-progress
-
-      - name: Locate MinGW and add to PATH
-        shell: pwsh
-        run: |
-          $gcc = Get-ChildItem "C:\ProgramData\chocolatey\lib\mingw" -Recurse -Filter "x86_64-w64-mingw32-gcc.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $gcc) { throw "mingw gcc not found after choco install" }
-          $bin = $gcc.DirectoryName
-          Add-Content $env:GITHUB_PATH $bin
-          $env:PATH = "$bin;$env:PATH"
-          Write-Host "MinGW bin: $bin"
-
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-pc-windows-gnu
+          targets: x86_64-pc-windows-msvc
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
@@ -46,13 +33,6 @@ jobs:
 
       - name: Build release
         run: cargo build --release --locked --target ${{ env.TARGET }}
-
-      - name: Strip symbols
-        shell: pwsh
-        run: |
-          $exe = "target/${{ env.TARGET }}/release/ctrlbench.exe"
-          $strip = Get-ChildItem "C:\ProgramData\chocolatey\lib\mingw" -Recurse -Filter "strip.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($strip) { & $strip.FullName $exe; Write-Host "stripped with $($strip.FullName)" } else { Write-Host "strip.exe not found, skipping" }
 
       - name: Stage release asset
         shell: pwsh

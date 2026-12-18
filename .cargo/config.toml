@@ -1,3 +1,6 @@
-# Static CRT for Windows GNU builds so the exe needs no mingw runtime DLLs.
+# Static CRT for Windows builds so the exe needs no C runtime DLLs.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
 [target.x86_64-pc-windows-gnu]
 rustflags = ["-C", "target-feature=+crt-static"]
